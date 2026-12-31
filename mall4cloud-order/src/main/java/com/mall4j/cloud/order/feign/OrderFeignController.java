@@ -29,15 +29,31 @@ public class OrderFeignController implements OrderFeignClient {
 
     @Override
     public ServerResponseEntity<OrderAmountVO> getOrdersAmountAndIfNoCancel(List<Long> orderIds) {
+        // 订单列表为空，视为订单不存在
+        if (CollectionUtil.isEmpty(orderIds)) {
+            return ServerResponseEntity.fail(ResponseEnum.ORDER_NOT_EXIST);
+        }
         List<OrderStatusBO> orderStatus = orderService.getOrdersStatus(orderIds);
         if (CollectionUtil.isEmpty(orderStatus)) {
             return ServerResponseEntity.fail(ResponseEnum.ORDER_NOT_EXIST);
         }
 
+        // 先校验订单是否存在（不存在的订单 status 为空），再校验订单状态
+        for (OrderStatusBO statusBO : orderStatus) {
+            if (statusBO.getStatus() == null) {
+                return ServerResponseEntity.fail(ResponseEnum.ORDER_NOT_EXIST);
+            }
+        }
         for (OrderStatusBO statusBO : orderStatus) {
             // 订单已关闭
-            if (statusBO.getStatus() == null || Objects.equals(statusBO.getStatus(), OrderStatus.CLOSE.value())) {
+            if (Objects.equals(statusBO.getStatus(), OrderStatus.CLOSE.value())) {
                 return ServerResponseEntity.fail(ResponseEnum.ORDER_EXPIRED);
+            }
+        }
+        for (OrderStatusBO statusBO : orderStatus) {
+            // 已支付/已发货/已完成等其他非待付款状态
+            if (!Objects.equals(statusBO.getStatus(), OrderStatus.UNPAY.value())) {
+                return ServerResponseEntity.fail(ResponseEnum.ORDER_PAYED);
             }
         }
 
