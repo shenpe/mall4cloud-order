@@ -76,7 +76,7 @@ public interface OrderMapper {
 	 *
 	 * @param orderIds 订单ids
 	 */
-	void cancelOrders(@Param("orderIds") List<Long> orderIds);
+	void cancelOrders(@Param("orderIds") List<Long> orderIds, @Param("closeType") Integer closeType);
 
 	/**
 	 * 根据订单号和用户id获取订单

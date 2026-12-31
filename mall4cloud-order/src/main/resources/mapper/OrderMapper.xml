@@ -148,7 +148,7 @@
         </foreach>
     </insert>
     <select id="getOrdersStatus" resultType="com.mall4j.cloud.api.order.bo.OrderStatusBO">
-        select `status`, `order_id` from `order` where order_id in
+        select `status`, `order_id`, `close_type` from `order` where order_id in
         <foreach collection="orderIds" open="(" item="orderId" close=")" separator=",">
             #{orderId}
         </foreach>
@@ -175,7 +175,8 @@
         </foreach>
     </select>
     <update id="cancelOrders">
-        update `order` set `status`=6,cancel_time = NOW(),update_time=NOW() where is_payed = 0 and order_id in
+        update `order` set `status`=6,`close_type` = #{closeType},cancel_time = NOW(),update_time=NOW()
+        where is_payed = 0 and `status` = 1 and order_id in
         <foreach collection="orderIds" item="orderId" open="(" close=")" separator=",">
             #{orderId}
         </foreach>

@@ -25,6 +25,6 @@ public class OrderCancelConsumer implements RocketMQListener<List<Long>> {
     @Override
     public void onMessage(List<Long> orderIds) {
         // 如果订单未支付的话，将订单设为取消状态
-        orderService.cancelOrderAndGetCancelOrderIds(orderIds);
+        orderService.cancelOrderAndGetCancelOrderIds(orderIds, 1);
     }
 }

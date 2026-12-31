@@ -119,7 +119,7 @@ public class MyOrderController {
             return ServerResponseEntity.fail(ResponseEnum.ORDER_PAYED);
         }
         // 如果订单未支付的话，将订单设为取消状态
-        orderService.cancelOrderAndGetCancelOrderIds(Collections.singletonList(order.getOrderId()));
+        orderService.cancelOrderAndGetCancelOrderIds(Collections.singletonList(order.getOrderId()), 4);
         return ServerResponseEntity.success();
     }
 
