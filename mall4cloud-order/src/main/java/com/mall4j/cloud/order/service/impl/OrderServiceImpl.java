@@ -2,6 +2,10 @@ package com.mall4j.cloud.order.service.impl;
 
 import cn.hutool.core.collection.CollectionUtil;
 import com.mall4j.cloud.api.leaf.feign.SegmentFeignClient;
+import com.mall4j.cloud.api.multishop.bo.EsShopDetailBO;
+import com.mall4j.cloud.api.multishop.feign.ShopDetailFeignClient;
+import com.mall4j.cloud.common.order.vo.ShopCartOrderVO;
+import com.mall4j.cloud.common.response.ServerResponseEntity;
 import com.mall4j.cloud.api.order.bo.EsOrderBO;
 import com.mall4j.cloud.api.order.bo.OrderSimpleAmountInfoBO;
 import com.mall4j.cloud.api.order.bo.OrderStatusBO;
@@ -43,8 +47,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * 订单信息
@@ -74,6 +80,13 @@ public class OrderServiceImpl implements OrderService {
     private RocketMQTemplate orderCancelTemplate;
     @Autowired
     private OrderAddrService orderAddrService;
+    @Autowired
+    private ShopDetailFeignClient shopDetailFeignClient;
+
+    /**
+     * 店铺营业中状态值（与店铺域 ShopStatus.OPEN 保持一致）
+     */
+    private static final int SHOP_STATUS_OPEN = 1;
 
     @Override
     public void update(Order order) {
@@ -85,10 +98,57 @@ public class OrderServiceImpl implements OrderService {
         orderMapper.deleteById(orderId);
     }
 
+    /**
+     * 提交订单前校验订单涉及的全部店铺营业状态。
+     * <p>
+     * 任一店铺停业中或已删除（店铺数据缺失）则整笔拒绝；店铺状态查询失败同样不放行下单。
+     * 空店铺集合安全处理（直接放行）。该方法不产生任何订单、库存或消息副作用。
+     *
+     * @param mergerOrder 合并后的订单信息
+     */
+    private void checkShopStatusBeforeSubmit(ShopCartOrderMergerVO mergerOrder) {
+        if (mergerOrder == null || CollectionUtil.isEmpty(mergerOrder.getShopCartOrders())) {
+            return;
+        }
+        Set<Long> shopIds = new LinkedHashSet<>();
+        for (ShopCartOrderVO shopCartOrder : mergerOrder.getShopCartOrders()) {
+            if (shopCartOrder == null || shopCartOrder.getShopId() == null) {
+                continue;
+            }
+            shopIds.add(shopCartOrder.getShopId());
+        }
+        if (shopIds.isEmpty()) {
+            return;
+        }
+        for (Long shopId : shopIds) {
+            ServerResponseEntity<EsShopDetailBO> shopDetailResponse;
+            try {
+                shopDetailResponse = shopDetailFeignClient.getShopByShopId(shopId);
+            } catch (Exception e) {
+                log.error("查询店铺营业状态失败，shopId:{}", shopId, e);
+                throw new Mall4cloudException("店铺营业状态查询失败，暂时无法提交订单，请稍后重试");
+            }
+            if (shopDetailResponse == null || !shopDetailResponse.isSuccess()) {
+                log.error("查询店铺营业状态失败，shopId:{}, response:{}", shopId, shopDetailResponse);
+                throw new Mall4cloudException("店铺营业状态查询失败，暂时无法提交订单，请稍后重试");
+            }
+            EsShopDetailBO shopDetail = shopDetailResponse.getData();
+            if (shopDetail == null) {
+                throw new Mall4cloudException("店铺不存在或已删除，无法提交订单");
+            }
+            if (!Objects.equals(SHOP_STATUS_OPEN, shopDetail.getShopStatus())) {
+                throw new Mall4cloudException("店铺已停业，无法提交订单");
+            }
+        }
+    }
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     @GlobalTransactional(rollbackFor = Exception.class)
     public List<Long>  submit(Long userId, ShopCartOrderMergerVO mergerOrder) {
+        // 提交订单前校验订单涉及的全部店铺营业状态，任一不可售整笔拒绝；
+        // 校验必须先于创建订单、锁定库存与发送订单取消延时消息等任何副作用
+        checkShopStatusBeforeSubmit(mergerOrder);
         List<Order> orders = saveOrder(userId, mergerOrder);
         List<Long> orderIds = new ArrayList<>();
         List<SkuStockLockDTO> skuStockLocks = new ArrayList<>();
