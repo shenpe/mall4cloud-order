@@ -154,7 +154,10 @@ public class OrderServiceImpl implements OrderService {
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void cancelOrderAndGetCancelOrderIds(List<Long> orderIds) {
+    public void cancelOrderAndGetCancelOrderIds(List<Long> orderIds, Integer closeType) {
+        if (closeType == null || (closeType != 1 && closeType != 4)) {
+            throw new Mall4cloudException("非法的订单关闭原因：" + closeType);
+        }
         List<OrderStatusBO> ordersStatus = orderMapper.getOrdersStatus(orderIds);
         List<Long> cancelOrderIds = new ArrayList<>();
         for (OrderStatusBO orderStatusBO : ordersStatus) {
@@ -166,7 +169,7 @@ public class OrderServiceImpl implements OrderService {
         if (CollectionUtil.isEmpty(cancelOrderIds)) {
             return;
         }
-        orderMapper.cancelOrders(cancelOrderIds);
+        orderMapper.cancelOrders(cancelOrderIds, closeType);
         // 只对真正进入取消流程的订单解锁库存（cancelOrders SQL 另有 is_payed=0 条件）
         SendStatus stockSendStatus = stockMqTemplate.syncSend(RocketMqConstant.STOCK_UNLOCK_TOPIC, new GenericMessage<>(cancelOrderIds)).getSendStatus();
         if (!Objects.equals(stockSendStatus,SendStatus.SEND_OK)) {

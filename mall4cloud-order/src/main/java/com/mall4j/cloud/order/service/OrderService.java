@@ -70,9 +70,10 @@ public interface OrderService {
 
 	/**
 	 * 取消订单
-	 * @param orderId 订单id
+	 * @param orderIds 订单id列表
+	 * @param closeType 关闭原因：1 超时未支付，4 买家取消
 	 */
-	void cancelOrderAndGetCancelOrderIds(List<Long> orderId);
+	void cancelOrderAndGetCancelOrderIds(List<Long> orderIds, Integer closeType);
 
 	/**
 	 * 根据订单号和用户id获取订单
