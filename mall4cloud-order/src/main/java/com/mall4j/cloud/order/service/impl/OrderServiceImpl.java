@@ -99,6 +99,8 @@ public class OrderServiceImpl implements OrderService {
                 skuStockLocks.add(new SkuStockLockDTO(orderItem.getSpuId(), orderItem.getSkuId(), orderItem.getOrderId(), orderItem.getCount()));
             }
         }
+        // 库存锁定参数校验，校验不通过则前置拒绝，不调用商品服务、不发送订单取消延迟消息，事务回滚
+        checkSkuStockLocks(skuStockLocks);
         // 锁定库存
         ServerResponseEntity<Void> lockStockResponse = skuStockLockFeignClient.lock(skuStockLocks);
         // 锁定不成，抛异常，让回滚订单
@@ -326,5 +328,27 @@ public class OrderServiceImpl implements OrderService {
     @Override
     public OrderCountVO countNumberOfStatus(Long userId) {
         return orderMapper.countNumberOfStatus(userId);
+    }
+
+    /**
+     * 库存锁定参数校验，校验不通过直接抛出异常，前置拒绝本次库存锁定请求
+     *
+     * @param skuStockLocks 库存锁定参数列表
+     */
+    private void checkSkuStockLocks(List<SkuStockLockDTO> skuStockLocks) {
+        if (CollectionUtil.isEmpty(skuStockLocks)) {
+            throw new Mall4cloudException("库存锁定参数不能为空");
+        }
+        for (SkuStockLockDTO skuStockLock : skuStockLocks) {
+            if (skuStockLock == null) {
+                throw new Mall4cloudException("库存锁定参数不能为空");
+            }
+            if (skuStockLock.getSkuId() == null || skuStockLock.getSpuId() == null || skuStockLock.getOrderId() == null) {
+                throw new Mall4cloudException("库存锁定参数错误，skuId、spuId、orderId不能为空");
+            }
+            if (skuStockLock.getCount() == null || skuStockLock.getCount() <= 0) {
+                throw new Mall4cloudException("库存锁定参数错误，锁定数量必须大于0");
+            }
+        }
     }
 }
